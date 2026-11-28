@@ -1,0 +1,8 @@
+services:
+  abyssal-garden:
+    build: .
+    image: abyssal-garden:local
+    container_name: abyssal-garden
+    ports:
+      - "8080:80"
+    restart: unless-stopped
