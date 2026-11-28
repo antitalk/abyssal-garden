@@ -41,8 +41,10 @@ jobs:
           gz=$(curl -sf --max-time 10 -H 'Accept-Encoding: gzip' -o /dev/null -w '%{size_download}' "http://127.0.0.1:$port")
           echo "gzipped transfer: $gz bytes"
           test "$gz" -gt 20000 && test "$gz" -lt 60000
-          curl -sf --max-time 10 "http://127.0.0.1:$port" | grep -q "Abyssal Garden"
-          curl -sf --max-time 10 "http://127.0.0.1:$port" | grep -q "maxStorageBufferBindingSize"
+          curl -sf --max-time 10 "http://127.0.0.1:$port" -o page.html
+          grep -q "Abyssal Garden" page.html
+          grep -q "maxStorageBufferBindingSize" page.html
+          rm page.html
           echo "smoke OK"
 
       - name: Cleanup
