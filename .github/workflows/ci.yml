@@ -16,17 +16,24 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build image (npm ci + npm run build + WGSL tripwire inside)
+        shell: bash
         run: docker build -t abyssal-garden:ci .
 
-      - name: Readable build smoke
+      - name: Readable build smoke (source copied in, no Windows mounts)
+        shell: bash
         run: |
-          docker run --rm -v "${{ github.workspace }}/source:/src:ro" node:20-alpine \
-            sh -c "cp -r /src /b && cd /b && npm ci --silent >/dev/null 2>&1 && node build.mjs --readable && test -s /index.html && echo 'readable build OK'"
+          docker rm -f rsmoke 2>/dev/null || true
+          docker run -d --name rsmoke node:20-alpine sleep 180
+          docker cp source/. rsmoke:/b
+          docker exec rsmoke sh -c "cd /b && npm ci --silent >/dev/null 2>&1 && node build.mjs --readable && test -s /index.html && echo 'readable build OK'"
+          docker rm -f rsmoke
 
       - name: Start container on a random port
+        shell: bash
         run: docker run -d --name abyssal-garden-ci -P abyssal-garden:ci
 
       - name: Smoke checks (HTTP 200, gzip, markers)
+        shell: bash
         run: |
           port=$(docker port abyssal-garden-ci 80 | awk -F: '{print $NF}' | head -1)
           echo "container port: $port"
@@ -40,4 +47,7 @@ jobs:
 
       - name: Cleanup
         if: always()
-        run: docker rm -f abyssal-garden-ci
+        shell: bash
+        run: |
+          docker rm -f abyssal-garden-ci 2>/dev/null || true
+          docker rm -f rsmoke 2>/dev/null || true
