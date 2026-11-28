@@ -25,7 +25,21 @@ if (readable) {
 } else {
   // shrink the WGSL inside /*wgsl*/ template literals, then minify the JS and the page's CSS
   const minWgsl = (s) => s.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ ?([{}()\[\];,:=+\-*\/<>&|!%@]) ?/g, '$1').trim();
-  js = js.replace(/\/\*wgsl\*\/`([^`]*)`/g, (_, w) => '`' + minWgsl(w) + '`');
+  // the regex minifier is the fragile link of the build: trip on the ways it can break a shader
+  // (unbalanced delimiters, a surviving comment, an emptied shader) at build time, not at runtime
+  const checkWgsl = (s) => {
+    if (!s.trim()) throw new Error('minified WGSL is empty');
+    if (/\/\/|\/\*/.test(s)) throw new Error('minified WGSL still contains a comment');
+    let st = '';
+    for (const c of s) {
+      const i = '{(['.indexOf(c);
+      if (i >= 0) st += '})]'[i];
+      else if (st && c === st.at(-1)) st = st.slice(0, -1);
+      else if ('})]'.includes(c)) throw new Error('minified WGSL has an unbalanced "' + c + '"');
+    }
+    if (st) throw new Error('minified WGSL has unbalanced delimiters ("' + st.at(-1) + '" left open)');
+  };
+  js = js.replace(/\/\*wgsl\*\/`([^`]*)`/g, (_, w) => { const m = minWgsl(w); checkWgsl(m); return '`' + m + '`'; });
   const code = transformSync(wrap(js), { minify: true, target: 'es2022', legalComments: 'none' }).code.trim();
   const css = (_, s) => '<style>' + transformSync(s, { loader: 'css', minify: true }).code.trim();
   html = tpl.replace(/<style>([^]*?)(?=<\/style>)/, css).replace(/>\s+</g, '><').replace('/*SCRIPT*/', () => code).replace(/<script>\s+/, '<script>').replace(/\s+<\/script>/, '</script>');

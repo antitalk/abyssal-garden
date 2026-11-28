@@ -1,0 +1,7 @@
+.git
+.github
+node_modules
+*.md
+prompt.txt
+.gitignore
+LICENSE

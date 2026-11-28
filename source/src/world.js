@@ -112,6 +112,8 @@ function makeWorld(D, T, flyPts, POSES) {
     }
     return fl;
   };
+  // the deepest floor at (x, z): the ground things can rest on
+  const gy = (x, z) => { const f = floorsAt(x, z); return f.length ? f[f.length - 2] : -45; };
   const grad = (x, y, z) => {
     const e = 0.6; let nx = Dw(x - e, y, z) - Dw(x + e, y, z), ny = Dw(x, y - e, z) - Dw(x, y + e, z), nz = Dw(x, y, z - e) - Dw(x, y, z + e);
     const l = hypot(nx, ny, nz) || 1; return [nx / l, ny / l, nz / l];
@@ -269,17 +271,19 @@ function makeWorld(D, T, flyPts, POSES) {
       solid(coral ? 7 + (rnd() * 3 | 0) : 4 + (rnd() * 3 | 0), x - nx / l * 0.1 * sc, y - ny / l * 0.1 * sc, z - nz / l * 0.1 * sc, sc, qMul(qFromY(nx / l, ny / l, nz / l), qAxis(0, 1, 0, rnd() * TAU)), coral ? 5 : 4, rnd(), 1, 0);
     }
   }
-  // --- rocks: floating boulder clusters + scattered ground rocks
-  const BOULD = [[-11, -11, -105, 14, 5], [-56, -19, -18, 18, 6], [10, -13, -88, 22, 7], [24, -15, -24, 22, 7], [-18, -12, 4, 14, 6], [30, -14, 30, 16, 6], [36, -12, -70, 22, 8], [-30, -13, -84, 16, 7], [-58, -14, 0, 14, 6], [19, -13, 98, 18, 6], [62, -9, 34, 14, 6]];
+  // --- rocks: boulder clusters resting on the seabed (grounded here; upstream floats them per its prompt) + scattered ground rocks
+  const BOULD = [[-11, -105, 14, 5], [-56, -18, 18, 6], [10, -88, 22, 7], [24, -24, 22, 7], [-18, 4, 14, 6], [30, 30, 16, 6], [36, -70, 22, 8], [-30, -84, 16, 7], [-58, 0, 14, 6], [19, 98, 18, 6], [62, 34, 14, 6]]; // x, z, count, spread
   rseed(8);
-  for (let i = 0; i < 9; i++) { const a = rnd() * TAU, r = rr(60, 150); BOULD.push([cos(a) * r, rr(-20, -9), sin(a) * r, 10 + rnd() * 12 | 0, rr(5, 9)]); }
-  for (const b of BOULD) for (let i = 0; i < b[3]; i++) {
+  for (let i = 0; i < 9; i++) { const a = rnd() * TAU, r = rr(60, 150); BOULD.push([cos(a) * r, sin(a) * r, 10 + rnd() * 12 | 0, rr(5, 9)]); }
+  for (const b of BOULD) for (let i = 0; i < b[2]; i++) {
     const sc = rnd() < 0.12 ? rr(1.8, 3.2) : rr(0.35, 1.5);
-    const x = b[0] + rr(-1, 1) * b[4], y = b[1] + rr(-1, 1) * b[4] * 0.6, z = b[2] + rr(-1, 1) * b[4];
-    if (Dw(x, y, z) > -sc) continue;
-    const bob = rr(0.12, 0.4), sd = rnd();
-    solid(rnd() * 4 | 0, x, min(y, -2 - sc), z, sc, qRand(), 1, sd, 1, bob);
-    if (sc > 1.1) for (let j = 0; j < 7; j++) solid(rnd() * 4 | 0, x + rr(-1.6, 1.6) * sc, min(y, -2 - sc) + rr(-1.4, 1) * sc, z + rr(-1.6, 1.6) * sc, rr(0.1, 0.35), qRand(), 1, sd, 1, bob);
+    const x = b[0] + rr(-1, 1) * b[3], z = b[1] + rr(-1, 1) * b[3];
+    const y = gy(x, z) + sc * 0.35; // sits about a third into the silt
+    if (Dw(x, y + sc, z) > 0) continue; // the top would end up inside a wall or under an overhang
+    if (nearFly(x, y, z, 4) || nearPose(x, z, 3)) continue; // keep the swim path and the viewpoints clear
+    const sd = rnd();
+    solid(rnd() * 4 | 0, x, y, z, sc, qRand(), 1, sd, 1, 0);
+    if (sc > 1.1) for (let j = 0; j < 7; j++) { const s2 = rr(0.1, 0.35), x2 = x + rr(-1.6, 1.6) * sc, z2 = z + rr(-1.6, 1.6) * sc; solid(rnd() * 4 | 0, x2, gy(x2, z2) + s2 * 0.4, z2, s2, qRand(), 1, sd, 1, 0); }
   }
   rseed(9);
   for (let i = 0; i < 2600; i++) {
@@ -303,7 +307,6 @@ function makeWorld(D, T, flyPts, POSES) {
     nth++ % THIN || chunks[6][cellOf(x, z)].push(x, y - sc * 0.25, z, sc, q[0], q[1], q[2], q[3], 1, rnd(), 44, 0);
   }
   // --- set pieces
-  const gy = (x, z) => { const f = floorsAt(x, z); return f.length ? f[f.length - 2] : -45; };
   solid(10, -5, gy(-5, -4) - 0.6, -4, 1, qMul(qAxis(0, 1, 0, 1.2), qMul(qAxis(0, 0, 1, 0.16), qAxis(1, 0, 0, -0.3))), 2, 0.3, 1, 0);          // whale fluke
   solid(11, 59.5, -23, 6, 1, qMul(qAxis(0, 1, 0, -PI / 2), qMul(qAxis(0, 0, 1, -0.1), qAxis(1, 0, 0, 0.32))), 3, 0.5, 1, 0); // ship hull
   // barrel sponges in front of viewpoint 4, small sponges around the fluke base
