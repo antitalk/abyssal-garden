@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke:
+    runs-on: dispatcherci
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image (npm ci + npm run build + WGSL tripwire inside)
+        run: docker build -t abyssal-garden:ci .
+
+      - name: Readable build smoke
+        run: |
+          docker run --rm -v "${{ github.workspace }}/source:/src:ro" node:20-alpine \
+            sh -c "cp -r /src /b && cd /b && npm ci --silent >/dev/null 2>&1 && node build.mjs --readable && test -s /index.html && echo 'readable build OK'"
+
+      - name: Start container on a random port
+        run: docker run -d --name abyssal-garden-ci -P abyssal-garden:ci
+
+      - name: Smoke checks (HTTP 200, gzip, markers)
+        run: |
+          port=$(docker port abyssal-garden-ci 80 | awk -F: '{print $NF}' | head -1)
+          echo "container port: $port"
+          curl -sf --max-time 10 -I "http://127.0.0.1:$port" | grep -qi "200 OK"
+          gz=$(curl -sf --max-time 10 -H 'Accept-Encoding: gzip' -o /dev/null -w '%{size_download}' "http://127.0.0.1:$port")
+          echo "gzipped transfer: $gz bytes"
+          test "$gz" -gt 20000 && test "$gz" -lt 60000
+          curl -sf --max-time 10 "http://127.0.0.1:$port" | grep -q "Abyssal Garden"
+          curl -sf --max-time 10 "http://127.0.0.1:$port" | grep -q "maxStorageBufferBindingSize"
+          echo "smoke OK"
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f abyssal-garden-ci
